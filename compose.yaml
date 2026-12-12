@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demonstracao-local
+      POSTGRES_DB: portfolio
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d portfolio"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - dados:/var/lib/postgresql/data
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://demo:demonstracao-local@db/portfolio
+    ports: ["127.0.0.1:8015:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  dados:

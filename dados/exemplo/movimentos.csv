@@ -1,0 +1,6 @@
+id,tipo,data,operacao,origem,destino,quantidade
+M01,CAIXA-R20,2025-04-01,entrada,EXTERNO,DEP,20
+M02,CAIXA-R20,2025-04-02,remessa,DEP,ALFA,8
+M03,CAIXA-R20,2025-04-03,devolucao,ALFA,DEP,3
+M04,CAIXA-R20,2025-04-04,avaria,ALFA,AVARIA,1
+M05,CAIXA-R20,2025-04-05,transferencia,ALFA,BETA,2
