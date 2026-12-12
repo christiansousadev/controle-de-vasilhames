@@ -1,10 +1,16 @@
-# Controle de vasilhames retornáveis
+# Returnable container tracking
 
-Consulte a custódia histórica das embalagens fictícias CAIXA-R20. A distribuidora acompanha o depósito, os clientes ALFA e BETA e a triagem de avarias. A API informa disponibilidade no depósito e distingue embalagens avariadas das unidades ainda em condição de uso.
+[![Ler em português (PT-BR)](docs/readme-pt-br.svg)](README.pt-BR.md)
 
-## Demonstração local
+A distributor receives 20 crates, ships eight to ALFA and later records returns, damage and a transfer to BETA. This FastAPI service reconstructs custody from an immutable movement log. A damaged crate is still accounted for, even though it cannot be shipped.
 
-Requer Docker Compose. As cinco movimentações de exemplo são carregadas automaticamente ao iniciar.
+![Custody report comparing warehouse, ALFA, BETA and damaged units on April 2 and April 5](docs/report-en.png)
+
+*Summary of the two balance queries. The three figures above the table describe April 5.*
+
+## Query the sample ledger
+
+Use Docker Compose and PowerShell from the repository root. The API loads the five [sample movements](dados/exemplo/movimentos.csv) at startup. Running the loader again exercises duplicate handling. Wait until the [interactive API](http://127.0.0.1:8015/docs) opens before sending the queries.
 
 ```powershell
 docker compose up --build -d
@@ -16,15 +22,31 @@ docker compose exec -T api python -m pytest -q
 docker compose stop
 ```
 
-| Data | Depósito | ALFA | BETA | Avaria | Em custódia |
+| Date | Warehouse | ALFA | BETA | Damaged | In custody |
 |---|---:|---:|---:|---:|---:|
-| 02/04/2025 | 12 | 8 | 0 | 0 | 20 |
-| 05/04/2025 | 15 | 2 | 2 | 1 | 20 |
+| 2025-04-02 | 12 | 8 | 0 | 0 | 20 |
+| 2025-04-05 | 15 | 2 | 2 | 1 | 20 |
 
-Visite http://127.0.0.1:8015/docs para registrar movimentos. Por exemplo, a devolução de três unidades por BETA em 06/04 é recusada porque o cliente tem apenas duas. O extrato exibe o ID, os locais, a variação e o saldo após cada evento.
+The ALFA statement shows the sequence **+8, −3, −1, −2**. A return of three goes to the warehouse, one unit moves into damage inspection and two move to BETA. Compare each snapshot with the [expected balances](dados/esperados/saldos.csv).
 
-## Modelo
+## Try an invalid return
 
-A tabela de eventos é a fonte de verdade. Cada ID identifica um movimento imutável. Reentregar seu conteúdo é seguro e a reconstrução do saldo usa data e ID em ordem crescente. Registros retroativos são recusados. O estorno integral inverte a rota e preserva o original. Uma transação com trava consultiva por categoria impede retiradas concorrentes acima do disponível. Cada nova entrada representa aquisição externa. O depósito é a única origem de remessa e a avaria é um local de custódia.
+Before stopping the stack, use `POST /movimentos` in the interactive API with this body.
 
-O [CSV de eventos](dados/exemplo/movimentos.csv) e os [saldos esperados](dados/esperados/saldos.csv) são inteiramente fictícios. A suíte usa SQLite temporário para a API e cria um esquema PostgreSQL efêmero para o ensaio de concorrência.
+```json
+{"id":"M06","tipo":"CAIXA-R20","data":"2025-04-06","operacao":"devolucao","origem":"BETA","destino":"DEP","quantidade":3}
+```
+
+Expect HTTP **409**. BETA has only two crates. The rejected movement leaves balances unchanged. The same request for two units would modify the local example.
+
+## Consistency rules and tests
+
+- [Route validation](app/modelos.py) distinguishes acquisition, shipment, return, transfer, damage and reversal. New acquisitions enter through `EXTERNO → DEP`.
+- [Movement recording](app/movimentos.py) requires ascending date and ID within each container type. Retrying the same ID and payload returns `ja_registrado`. A conflicting payload is rejected. A reversal swaps the original route and quantity in full, preserving history.
+- PostgreSQL transaction locks protect both movement IDs and balances by container type. The [tests](tests/test_vasilhames.py) use temporary SQLite storage for API scenarios and an isolated PostgreSQL schema for concurrent withdrawals.
+
+Use `docker compose stop` to release port `8015` while preserving the local volume. The sample data and Compose credentials are fictitious.
+
+---
+
+[**Developer Christian Sousa**](https://christiansousa.dev)
